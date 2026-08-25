@@ -12,7 +12,14 @@ from agent.providers.openai import OpenAIProviderSession, serialize_openai_tools
 from agent.tools import canonical_tool_definitions
 from config import REPLICATE_API_KEY
 from fs_logging.agent_runs import AgentRunRecorder
-from llm import ANTHROPIC_MODELS, GEMINI_MODELS, OPENAI_MODELS, Llm
+from llm import (
+    ANTHROPIC_MODELS,
+    DEEPSEEK_MODELS,
+    GEMINI_MODELS,
+    OPENAI_MODELS,
+    Llm,
+    get_openai_model_base_url,
+)
 from preview_screenshot import is_screenshot_preview_available
 
 
@@ -27,6 +34,7 @@ def create_provider_session(
     replicate_api_key: Optional[str],
     should_extract_assets: bool = True,
     recorder: Optional[AgentRunRecorder] = None,
+    deepseek_api_key: Optional[str] = None,
 ) -> ProviderSession:
     canonical_tools = canonical_tool_definitions(
         image_generation_enabled=should_generate_images,
@@ -42,7 +50,24 @@ def create_provider_session(
         if not openai_api_key:
             raise Exception("OpenAI API key is missing.")
 
-        client = AsyncOpenAI(api_key=openai_api_key, base_url=openai_base_url)
+        base_url = get_openai_model_base_url(model) or openai_base_url
+        client = AsyncOpenAI(api_key=openai_api_key, base_url=base_url)
+        return OpenAIProviderSession(
+            client=client,
+            model=model,
+            prompt_messages=prompt_messages,
+            tools=serialize_openai_tools(canonical_tools),
+            recorder=recorder,
+        )
+
+    if model in DEEPSEEK_MODELS:
+        if not deepseek_api_key:
+            raise Exception("DeepSeek API key is missing.")
+
+        client = AsyncOpenAI(
+            api_key=deepseek_api_key,
+            base_url=get_openai_model_base_url(model),
+        )
         return OpenAIProviderSession(
             client=client,
             model=model,

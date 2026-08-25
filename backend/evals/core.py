@@ -3,13 +3,20 @@ from datetime import datetime
 
 from config import (
     ANTHROPIC_API_KEY,
+    DEEPSEEK_API_KEY,
     GEMINI_API_KEY,
     LOCAL_ASSET_BASE_URL,
     OPENAI_API_KEY,
     OPENAI_BASE_URL,
     REPLICATE_API_KEY,
 )
-from llm import Llm, OPENAI_MODELS, ANTHROPIC_MODELS, GEMINI_MODELS
+from llm import (
+    Llm,
+    OPENAI_MODELS,
+    ANTHROPIC_MODELS,
+    DEEPSEEK_MODELS,
+    GEMINI_MODELS,
+)
 from agent.runner import Agent
 from fs_logging.agent_runs import AgentRunRecorder
 from prompts.create.image import build_image_prompt_messages
@@ -44,6 +51,8 @@ async def _run_eval_agent(
         raise Exception("Gemini API key not found")
     if model in OPENAI_MODELS and not OPENAI_API_KEY:
         raise Exception("OpenAI API key not found")
+    if model in DEEPSEEK_MODELS and not DEEPSEEK_API_KEY:
+        raise Exception("DeepSeek API key not found")
 
     print(f"[EVALS] Using agent runner for model: {model.value}")
 
@@ -65,6 +74,7 @@ async def _run_eval_agent(
         variant_index=0,
         openai_api_key=OPENAI_API_KEY,
         openai_base_url=OPENAI_BASE_URL,
+        deepseek_api_key=DEEPSEEK_API_KEY,
         anthropic_api_key=ANTHROPIC_API_KEY,
         gemini_api_key=GEMINI_API_KEY,
         replicate_api_key=REPLICATE_API_KEY,

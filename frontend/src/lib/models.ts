@@ -26,6 +26,7 @@ export enum CodeGenerationModel {
   GPT_5_6_TERRA_LOW = "gpt-5.6-terra (low thinking)",
   GPT_5_5_XHIGH = "gpt-5.5 (xhigh thinking)",
   GPT_5_4_MINI_LOW = "gpt-5.4-mini (low thinking)",
+  DEEPSEEK_V4_FLASH_VISION = "deepseek-v4-flash-vision-exp",
   GEMINI_3_FLASH_PREVIEW_HIGH = "gemini-3-flash-preview (high thinking)",
   GEMINI_3_FLASH_PREVIEW_MINIMAL = "gemini-3-flash-preview (minimal thinking)",
   GEMINI_3_1_PRO_PREVIEW_HIGH = "gemini-3.1-pro-preview (high thinking)",
@@ -153,6 +154,9 @@ export const CODE_GENERATION_MODEL_DESCRIPTIONS: {
     name: "Claude Fable 5 (max)",
   },
   "claude-sonnet-4-6": { name: "Claude Sonnet 4.6" },
+  "deepseek-v4-flash-vision-exp": {
+    name: "DeepSeek V4 Flash Vision",
+  },
   "gemini-3.5-flash (high thinking)": {
     name: "Gemini 3.5 Flash (high)",
   },

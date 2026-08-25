@@ -67,12 +67,14 @@ class AgentEngine:
         initial_file_state: Optional[Dict[str, str]] = None,
         option_codes: Optional[List[str]] = None,
         recorder: Optional[AgentRunRecorder] = None,
+        deepseek_api_key: Optional[str] = None,
     ):
         self.send_message = send_message
         self.variant_index = variant_index
         self.recorder = recorder
         self.openai_api_key = openai_api_key
         self.openai_base_url = openai_base_url
+        self.deepseek_api_key = deepseek_api_key
         self.anthropic_api_key = anthropic_api_key
         self.gemini_api_key = gemini_api_key
         self.replicate_api_key = replicate_api_key
@@ -339,6 +341,7 @@ class AgentEngine:
             should_generate_images=self.should_generate_images,
             openai_api_key=self.openai_api_key,
             openai_base_url=self.openai_base_url,
+            deepseek_api_key=self.deepseek_api_key,
             anthropic_api_key=self.anthropic_api_key,
             gemini_api_key=self.gemini_api_key,
             replicate_api_key=self.replicate_api_key,

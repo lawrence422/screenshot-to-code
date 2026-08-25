@@ -11,6 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 from websockets.exceptions import ConnectionClosedOK, ConnectionClosedError
 from config import (
     ANTHROPIC_API_KEY,
+    DEEPSEEK_API_KEY,
     GEMINI_API_KEY,
     IS_DEBUG_ENABLED,
     IS_PROD,
@@ -256,6 +257,7 @@ class ExtractedParams:
     input_mode: InputMode
     should_generate_images: bool
     openai_api_key: str | None
+    deepseek_api_key: str | None
     anthropic_api_key: str | None
     gemini_api_key: str | None
     replicate_api_key: str | None
@@ -301,6 +303,9 @@ class ParameterExtractionStage:
 
         openai_api_key = self._get_from_settings_dialog_or_env(
             params, "openAiApiKey", OPENAI_API_KEY
+        )
+        deepseek_api_key = self._get_from_settings_dialog_or_env(
+            params, "deepseekApiKey", DEEPSEEK_API_KEY
         )
 
         # If neither is provided, we throw an error later only if Claude is used.
@@ -379,6 +384,7 @@ class ParameterExtractionStage:
             should_generate_images=should_generate_images,
             should_extract_assets=should_extract_assets,
             openai_api_key=openai_api_key,
+            deepseek_api_key=deepseek_api_key,
             anthropic_api_key=anthropic_api_key,
             gemini_api_key=gemini_api_key,
             replicate_api_key=replicate_api_key,
@@ -419,7 +425,8 @@ class ModelSelectionStage:
         generation_type: Literal["create", "update"],
         input_mode: InputMode,
         openai_api_key: str | None,
-        anthropic_api_key: str | None,
+        deepseek_api_key: str | None = None,
+        anthropic_api_key: str | None = None,
         gemini_api_key: str | None = None,
     ) -> List[Llm]:
         """Select appropriate models based on available API keys"""
@@ -430,6 +437,7 @@ class ModelSelectionStage:
                 input_mode,
                 num_variants,
                 openai_api_key,
+                deepseek_api_key,
                 anthropic_api_key,
                 gemini_api_key,
             )
@@ -442,8 +450,8 @@ class ModelSelectionStage:
             return variant_models
         except Exception:
             await self.throw_error(
-                "No OpenAI, Anthropic, or Gemini API key found. Please add the environment variable "
-                "OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY to backend/.env or in the settings dialog. "
+                "No OpenAI, DeepSeek, Anthropic, or Gemini API key found. Please add the environment variable "
+                "OPENAI_API_KEY, DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY to backend/.env or in the settings dialog. "
                 "If you add it to .env, make sure to restart the backend server."
             )
             raise Exception("No API key")
@@ -454,8 +462,9 @@ class ModelSelectionStage:
         input_mode: InputMode,
         num_variants: int,
         openai_api_key: str | None,
-        anthropic_api_key: str | None,
-        gemini_api_key: str | None,
+        deepseek_api_key: str | None = None,
+        anthropic_api_key: str | None = None,
+        gemini_api_key: str | None = None,
     ) -> List[Llm]:
         """Simple model cycling that scales with num_variants"""
 
@@ -486,10 +495,10 @@ class ModelSelectionStage:
             models = list(GEMINI_ONLY_MODELS)
         elif anthropic_api_key:
             models = list(ANTHROPIC_ONLY_MODELS)
-        elif openai_api_key:
+        elif openai_api_key or deepseek_api_key:
             models = list(OPENAI_ONLY_MODELS)
         else:
-            raise Exception("No OpenAI or Anthropic key")
+            raise Exception("No OpenAI, DeepSeek, or Anthropic key")
 
         # Cycle through models: [A, B] with num=5 becomes [A, B, A, B, A]
         selected_models: List[Llm] = []
@@ -554,6 +563,7 @@ class AgenticGenerationStage:
         send_message: Callable[[MessageType, str | None, int, Dict[str, Any] | None, str | None], Coroutine[Any, Any, None]],
         openai_api_key: str | None,
         openai_base_url: str | None,
+        deepseek_api_key: str | None,
         anthropic_api_key: str | None,
         gemini_api_key: str | None,
         replicate_api_key: str | None,
@@ -570,6 +580,7 @@ class AgenticGenerationStage:
         self.send_message = send_message
         self.openai_api_key = openai_api_key
         self.openai_base_url = openai_base_url
+        self.deepseek_api_key = deepseek_api_key
         self.anthropic_api_key = anthropic_api_key
         self.gemini_api_key = gemini_api_key
         self.replicate_api_key = replicate_api_key
@@ -645,6 +656,7 @@ class AgenticGenerationStage:
                 variant_index=index,
                 openai_api_key=self.openai_api_key,
                 openai_base_url=self.openai_base_url,
+                deepseek_api_key=self.deepseek_api_key,
                 anthropic_api_key=self.anthropic_api_key,
                 gemini_api_key=self.gemini_api_key,
                 replicate_api_key=self.replicate_api_key,
@@ -813,6 +825,7 @@ class CodeGenerationMiddleware(Middleware):
                 generation_type=context.extracted_params.generation_type,
                 input_mode=context.extracted_params.input_mode,
                 openai_api_key=context.extracted_params.openai_api_key,
+                deepseek_api_key=context.extracted_params.deepseek_api_key,
                 anthropic_api_key=context.extracted_params.anthropic_api_key,
                 gemini_api_key=context.extracted_params.gemini_api_key,
             )
@@ -829,6 +842,7 @@ class CodeGenerationMiddleware(Middleware):
                 send_message=context.send_message,
                 openai_api_key=context.extracted_params.openai_api_key,
                 openai_base_url=context.extracted_params.openai_base_url,
+                deepseek_api_key=context.extracted_params.deepseek_api_key,
                 anthropic_api_key=context.extracted_params.anthropic_api_key,
                 gemini_api_key=context.extracted_params.gemini_api_key,
                 replicate_api_key=context.extracted_params.replicate_api_key,

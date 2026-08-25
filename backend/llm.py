@@ -23,6 +23,7 @@ class Llm(Enum):
     GPT_5_6_SOL_XHIGH = "gpt-5.6-sol (xhigh thinking)"
     GPT_5_6_SOL_MAX = "gpt-5.6-sol (max thinking)"
     GPT_5_6_TERRA_LOW = "gpt-5.6-terra (low thinking)"
+    DEEPSEEK_V4_FLASH_VISION = "deepseek-v4-flash-vision-exp"
     # Claude
     CLAUDE_SONNET_4_6 = "claude-sonnet-4-6"
     CLAUDE_OPUS_5_LOW = "claude-opus-5 (low effort)"
@@ -84,6 +85,7 @@ MODEL_PROVIDER: dict[Llm, str] = {
     Llm.GPT_5_6_SOL_XHIGH: "openai",
     Llm.GPT_5_6_SOL_MAX: "openai",
     Llm.GPT_5_6_TERRA_LOW: "openai",
+
     # Anthropic models
     Llm.CLAUDE_SONNET_4_6: "anthropic",
     Llm.CLAUDE_OPUS_5_LOW: "anthropic",
@@ -115,12 +117,16 @@ MODEL_PROVIDER: dict[Llm, str] = {
     Llm.GEMINI_3_6_FLASH_MEDIUM: "gemini",
     Llm.GEMINI_3_6_FLASH_LOW: "gemini",
     Llm.GEMINI_3_6_FLASH_MINIMAL: "gemini",
+    # Deepseek models
+    Llm.DEEPSEEK_V4_FLASH_VISION: "deepseek",
 }
 
 # Convenience sets for membership checks
 OPENAI_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "openai"}
 ANTHROPIC_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "anthropic"}
 GEMINI_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "gemini"}
+DEEPSEEK_MODELS = {m for m, p in MODEL_PROVIDER.items() if p == "deepseek"}
+
 
 OPENAI_MODEL_CONFIG: dict[Llm, dict[str, str]] = {
     Llm.GPT_5_4_MINI_LOW: {"api_name": "gpt-5.4-mini", "reasoning_effort": "low"},
@@ -156,6 +162,11 @@ OPENAI_MODEL_CONFIG: dict[Llm, dict[str, str]] = {
     Llm.GPT_5_6_SOL_XHIGH: {"api_name": "gpt-5.6-sol", "reasoning_effort": "xhigh"},
     Llm.GPT_5_6_SOL_MAX: {"api_name": "gpt-5.6-sol", "reasoning_effort": "max"},
     Llm.GPT_5_6_TERRA_LOW: {"api_name": "gpt-5.6-terra", "reasoning_effort": "low"},
+    Llm.DEEPSEEK_V4_FLASH_VISION: {
+        "api_name": "deepseek-v4-flash-vision-exp",
+        "base_url": "https://api.deepseek.com",
+        "reasoning_effort": "high"
+    },
 }
 
 
@@ -165,3 +176,8 @@ def get_openai_api_name(model: Llm) -> str:
 
 def get_openai_reasoning_effort(model: Llm) -> str | None:
     return OPENAI_MODEL_CONFIG.get(model, {}).get("reasoning_effort")
+
+
+def get_openai_model_base_url(model: Llm) -> str | None:
+    """Per-model OpenAI-compatible base URL override (e.g. DeepSeek), if any."""
+    return OPENAI_MODEL_CONFIG.get(model, {}).get("base_url")

@@ -185,7 +185,7 @@ class TestModelSelectionOpenAIOnly:
 
     @pytest.mark.asyncio
     async def test_openai_only(self):
-        """OpenAI only: GPT 5.5 high and low, cycling"""
+        """OpenAI only: DeepSeek V4 Flash Vision for all variants"""
         models = await self.model_selector.select_models(
             generation_type="create",
             input_mode="text",
@@ -195,10 +195,10 @@ class TestModelSelectionOpenAIOnly:
         )
 
         expected = [
-            Llm.GPT_5_5_HIGH,
-            Llm.GPT_5_5_LOW,
-            Llm.GPT_5_5_HIGH,
-            Llm.GPT_5_5_LOW,
+            Llm.DEEPSEEK_V4_FLASH_VISION,
+            Llm.DEEPSEEK_V4_FLASH_VISION,
+            Llm.DEEPSEEK_V4_FLASH_VISION,
+            Llm.DEEPSEEK_V4_FLASH_VISION,
         ]
         assert models == expected
 

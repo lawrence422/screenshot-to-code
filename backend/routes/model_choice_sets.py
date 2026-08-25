@@ -70,7 +70,9 @@ ANTHROPIC_ONLY_MODELS = (
     Llm.CLAUDE_OPUS_4_8_MEDIUM,
     Llm.CLAUDE_SONNET_4_6,
 )
+# OpenAI-compatible (DeepSeek) key only. When a single DEEPSEEK_API_KEY is
+# set (no real OpenAI key), this is what actually runs; GPT variants would
+# point at api.openai.com and fail with a DeepSeek key.
 OPENAI_ONLY_MODELS = (
-    Llm.GPT_5_5_HIGH,
-    Llm.GPT_5_5_LOW,
+    Llm.DEEPSEEK_V4_FLASH_VISION,
 )
