@@ -157,7 +157,7 @@ class AgentEngine:
         if already_sent >= total_len:
             return
 
-        max_chunks = 18
+        max_chunks = 4
         min_step = 200
         step = max(min_step, total_len // max_chunks)
         start = already_sent if already_sent > 0 else 0
@@ -211,11 +211,10 @@ class AgentEngine:
             started_tool_ids.add(tool_event_id)
 
         last_len = streamed_lengths.get(tool_event_id, 0)
-        if last_len == 0 and content:
-            streamed_lengths[tool_event_id] = len(content)
-            await self._send("setCode", content)
-            self._mark_preview_length(tool_event_id, len(content))
-        elif len(content) - last_len >= 40:
+        # Only emit a setCode when a large chunk has accumulated. DeepSeek
+        # streams create_file content in tiny pieces; flooding the socket with a
+        # setCode every 40 chars overwhelms the WS proxy (keepalive timeout).
+        if len(content) - last_len >= 800:
             streamed_lengths[tool_event_id] = len(content)
             await self._send("setCode", content)
             self._mark_preview_length(tool_event_id, len(content))
@@ -246,8 +245,8 @@ class AgentEngine:
 
             thinking_buf: list[str] = []
             assistant_buf: list[str] = []
-            THINKING_FLUSH_CHARS = 220
-            ASSISTANT_FLUSH_CHARS = 220
+            THINKING_FLUSH_CHARS = 500
+            ASSISTANT_FLUSH_CHARS = 500
 
             async def on_event(event: StreamEvent) -> None:
                 nonlocal thinking_buf, assistant_buf

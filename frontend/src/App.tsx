@@ -421,37 +421,77 @@ function App() {
     // so we buffer increments and flush them to the store at a fixed low rate
     // from requestAnimationFrame. This yields a smooth typewriter while keeping
     // setState frequency bounded.
+    // Buffers accumulate incoming increments. A typewriter loop drains them a
+    // few chars per frame into the store, so text is revealed character-by-
+    // character (smooth animation) instead of jumping in chunks — while never
+    // flooding React with every single WS message.
     const codeBuffers: Record<number, string> = {};
     const eventBuffers: Record<string, string> = {};
+    const TYPEWRITER_CHARS_PER_FRAME = 12;
     let rafId: number = 0;
     let active = true;
 
-    const flushNow = () => {
-      Object.entries(codeBuffers).forEach(([vi, delta]) => {
-        if (delta) appendCommitCode(commit.hash, Number(vi), delta);
-      });
-      Object.entries(eventBuffers).forEach(([eventId, delta]) => {
-        if (delta) {
-          // eventId format: "thinking-<variantIndex>-<random>". The variant
-          // index is the SECOND dash-separated segment, not the first.
-          const viStr = eventId.split("-")[1];
-          appendAgentEventContent(commit.hash, Number(viStr), eventId, delta);
-        }
-      });
-      for (const k of Object.keys(codeBuffers)) codeBuffers[Number(k)] = "";
-      for (const k of Object.keys(eventBuffers)) eventBuffers[k] = "";
+    // Feed up to `count` characters from a pending buffer into the store,
+    // leaving the remainder for the next frame. Returns the consumed count.
+    const typewriteFrom = (
+      kind: "code" | "event",
+      key: string,
+      variantIndex: number,
+      eventId?: string,
+      count: number = TYPEWRITER_CHARS_PER_FRAME
+    ): number => {
+      const buf = kind === "code" ? codeBuffers[Number(key)] : eventBuffers[key];
+      if (!buf) return 0;
+      const n = Math.min(count, buf.length);
+      const portion = buf.slice(0, n);
+      const rest = buf.slice(n);
+      if (kind === "code") {
+        if (portion) appendCommitCode(commit.hash, variantIndex, portion);
+        if (rest) codeBuffers[Number(key)] = rest;
+        else delete codeBuffers[Number(key)];
+      } else {
+        if (eventId && portion)
+          appendAgentEventContent(commit.hash, variantIndex, eventId, portion);
+        if (rest) eventBuffers[key] = rest;
+        else delete eventBuffers[key];
+      }
+      return n;
     };
 
-    const scheduleFlush = () => {
-      if (!active) return;
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        // Only flush if there's accumulated content OR we want steady progress.
-        flushNow();
-        if (active) scheduleFlush();
-      });
+    const flushNow = () => {
+      // Drain whatever is buffered immediately (used on complete/cancel/error).
+      Object.keys(codeBuffers).forEach((k) =>
+        typewriteFrom("code", k, Number(k), undefined, Number.MAX_SAFE_INTEGER)
+      );
+      Object.keys(eventBuffers).forEach((k) =>
+        typewriteFrom(
+          "event",
+          k,
+          Number(k.split("-")[1]),
+          k,
+          Number.MAX_SAFE_INTEGER
+        )
+      );
     };
-    scheduleFlush();
+
+    // One typewriter step per animation frame: reveal a few chars, then loop.
+    const step = () => {
+      if (!active) return;
+      let typed = 0;
+      const codeKeys = Object.keys(codeBuffers);
+      const eventKeys = Object.keys(eventBuffers);
+      for (const k of codeKeys) {
+        typed += typewriteFrom("code", k, Number(k));
+      }
+      for (const k of eventKeys) {
+        typed += typewriteFrom("event", k, Number(k.split("-")[1]), k);
+      }
+      // Empty buffers -> nothing to animate; run the next frame anyway so new
+      // increments keep the ticker alive.
+      rafId = requestAnimationFrame(step);
+      void typed;
+    };
+    rafId = requestAnimationFrame(step);
 
     generateCode(wsRef, updatedParams, {
       onChange: (token, variantIndex) => {
