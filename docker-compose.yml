@@ -35,5 +35,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       <<: *build-proxy
+    environment:
+      # Vite routes /api, /local-assets and /generate-code to the backend. In
+      # Docker the backend is a separate container, so 127.0.0.1 won't reach it
+      # — use the compose service name instead.
+      PROXY_CODEGEN_BACKEND: "http://backend:${BACKEND_PORT:-7001}"
+    depends_on:
+      - backend
     ports:
       - "5173:5173"
