@@ -56,5 +56,14 @@ RUN if sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn/debian|g' /etc/apt/
       echo "WARN: screenshot-preview Chromium NOT installed; app will run without it"; \
     fi
 
+# ffmpeg is required by moviepy to decode video payloads (DeepSeek vision
+# fallback extracts JPEG frames from uploads). The earlier source mirroring
+# produced broken URLs (e.g. /debian/debian), so rewrite the apt sources to the
+# correct Tsinghua paths before installing.
+RUN rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list; \
+    mkdir -p /etc/apt/sources.list.d; \
+    printf 'Types: deb\nURIs: http://mirrors.tuna.tsinghua.edu.cn/debian\nSuites: bookworm bookworm-updates\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\nTypes: deb\nURIs: http://mirrors.tuna.tsinghua.edu.cn/debian-security\nSuites: bookworm-security\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.gpg\n' > /etc/apt/sources.list.d/debian.sources; \
+    apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # Copy the current directory contents into the container at /app
 COPY ./ /app/

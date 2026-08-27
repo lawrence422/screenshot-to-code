@@ -468,14 +468,18 @@ class ModelSelectionStage:
     ) -> List[Llm]:
         """Simple model cycling that scales with num_variants"""
 
-        # Video mode requires Gemini - 2 variants for comparison
+        # Video mode needs a vision model. Gemini is the primary option; if it's
+        # absent, fall back to the OpenAI-compatible vision model (DeepSeek V4
+        # Flash Vision) so the app still works without a Gemini key.
         if input_mode == "video":
-            if not gemini_api_key:
-                raise Exception(
-                    "Video mode requires a Gemini API key. "
-                    "Please add GEMINI_API_KEY to backend/.env or in the settings dialog"
-                )
-            return list(VIDEO_VARIANT_MODELS)
+            if gemini_api_key:
+                return list(VIDEO_VARIANT_MODELS)
+            if openai_api_key or deepseek_api_key:
+                return list(OPENAI_ONLY_MODELS)
+            raise Exception(
+                "Video mode requires a Gemini or DeepSeek API key. "
+                "Please add GEMINI_API_KEY or DEEPSEEK_API_KEY to backend/.env or in the settings dialog"
+            )
 
         # Define models based on available API keys
         if gemini_api_key and anthropic_api_key and openai_api_key:
