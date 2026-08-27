@@ -1,27 +1,39 @@
 version: '3.9'
 
+# Build-time proxy for reaching npm/pip/playwright during image build.
+# Set BUILD_HTTP_PROXY / BUILD_HTTPS_PROXY / BUILD_NO_PROXY in .env if you
+# need the container build to go through a VPN/proxy. These are passed to the
+# Dockerfile ARG/ENV declared in each Dockerfile.
+x-build-proxy: &build-proxy
+  args:
+    HTTP_PROXY: ${BUILD_HTTP_PROXY:-}
+    HTTPS_PROXY: ${BUILD_HTTPS_PROXY:-${BUILD_HTTP_PROXY:-}}
+    NO_PROXY: ${BUILD_NO_PROXY:-127.0.0.1,localhost}
+
 services:
   backend:
-    build: 
+    build:
       context: ./backend
       dockerfile: Dockerfile
-    
+      <<: *build-proxy
+
     env_file:
       - .env
-    
-    # or 
+
+    # or
     # environment:
       #- BACKEND_PORT=7001   # if you change the port, make sure to also change the VITE_WS_BACKEND_URL at frontend/.env.local
       # - OPENAI_API_KEY=your_openai_api_key
-    
+
     ports:
       - "${BACKEND_PORT:-7001}:${BACKEND_PORT:-7001}"
 
     command: poetry run uvicorn main:app --host 0.0.0.0 --port ${BACKEND_PORT:-7001}
-  
+
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      <<: *build-proxy
     ports:
       - "5173:5173"
