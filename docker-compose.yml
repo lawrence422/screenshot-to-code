@@ -20,13 +20,20 @@ services:
     env_file:
       - .env
 
-    # or
-    # environment:
-      #- BACKEND_PORT=7001   # if you change the port, make sure to also change the VITE_WS_BACKEND_URL at frontend/.env.local
-      # - OPENAI_API_KEY=your_openai_api_key
+    # Docker silently injects the host's proxy env (HTTP_PROXY etc.) into every
+    # container. Clash is off here, so that dead proxy (172.21.192.1:7890) made
+    # all outbound HTTPS time out (DeepSeek included). Explicitly blank it so
+    # the backend connects directly.
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
 
-    ports:
-      - "${BACKEND_PORT:-7001}:${BACKEND_PORT:-7001}"
+    # Reuse the host network stack so the container calls api.deepseek.com
+    # directly (no proxy). In the container's own network namespace the CDN
+    # resolved to unreachable nodes and every HTTPS request timed out, whereas
+    # the host reaches DeepSeek in ~0.3s. Host mode listens on host 0.0.0.0:7001.
+    network_mode: host
 
     command: poetry run uvicorn main:app --host 0.0.0.0 --port ${BACKEND_PORT:-7001}
 
@@ -36,10 +43,20 @@ services:
       dockerfile: Dockerfile
       <<: *build-proxy
     environment:
-      # Vite routes /api, /local-assets and /generate-code to the backend. In
-      # Docker the backend is a separate container, so 127.0.0.1 won't reach it
-      # — use the compose service name instead.
-      PROXY_CODEGEN_BACKEND: "http://backend:${BACKEND_PORT:-7001}"
+      # Same as backend: blank out Docker's auto-injected host proxy so the
+      # frontend's own outbound calls (not the vite->backend proxy) go direct.
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      ALL_PROXY: ""
+      # Vite routes /api, /local-assets and /generate-code to the backend.
+      # The backend now uses host networking (listens on the host's 0.0.0.0:7001),
+      # so the frontend reaches it via the reserved host.docker.internal hostname
+      # (resolved to the docker bridge gateway) — no hardcoded IP.
+      PROXY_CODEGEN_BACKEND: "http://host.docker.internal:${BACKEND_PORT:-7001}"
+    extra_hosts:
+      # Map the docker-internal host alias to the docker bridge gateway so
+      # host.docker.internal resolves to the machine hosting the containers.
+      - "host.docker.internal:host-gateway"
     depends_on:
       - backend
     ports:

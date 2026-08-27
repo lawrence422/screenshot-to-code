@@ -415,16 +415,57 @@ function App() {
       });
     };
 
+    // --- Typewriter flush engine ---
+    // DeepSeek streams hundreds of tiny increments per second. Applying every
+    // one directly to the store floods React (Maximum update depth / WS 1006),
+    // so we buffer increments and flush them to the store at a fixed low rate
+    // from requestAnimationFrame. This yields a smooth typewriter while keeping
+    // setState frequency bounded.
+    const codeBuffers: Record<number, string> = {};
+    const eventBuffers: Record<string, string> = {};
+    let rafId: number = 0;
+    let active = true;
+
+    const flushNow = () => {
+      Object.entries(codeBuffers).forEach(([vi, delta]) => {
+        if (delta) appendCommitCode(commit.hash, Number(vi), delta);
+      });
+      Object.entries(eventBuffers).forEach(([eventId, delta]) => {
+        if (delta) {
+          // eventId format: "thinking-<variantIndex>-<random>". The variant
+          // index is the SECOND dash-separated segment, not the first.
+          const viStr = eventId.split("-")[1];
+          appendAgentEventContent(commit.hash, Number(viStr), eventId, delta);
+        }
+      });
+      for (const k of Object.keys(codeBuffers)) codeBuffers[Number(k)] = "";
+      for (const k of Object.keys(eventBuffers)) eventBuffers[k] = "";
+    };
+
+    const scheduleFlush = () => {
+      if (!active) return;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        // Only flush if there's accumulated content OR we want steady progress.
+        flushNow();
+        if (active) scheduleFlush();
+      });
+    };
+    scheduleFlush();
+
     generateCode(wsRef, updatedParams, {
       onChange: (token, variantIndex) => {
-        appendCommitCode(commit.hash, variantIndex, token);
+        codeBuffers[variantIndex] = (codeBuffers[variantIndex] || "") + token;
       },
       onSetCode: (code, variantIndex) => {
+        // Final code payload: flush buffered increments first, then set once.
+        flushNow();
         setCommitCode(commit.hash, variantIndex, code);
       },
       onStatusUpdate: (line, variantIndex) =>
         appendExecutionConsole(variantIndex, line),
       onVariantComplete: (variantIndex) => {
+        flushNow();
         console.log(`Variant ${variantIndex} complete event received`);
         updateVariantStatus(commit.hash, variantIndex, "complete");
         const currentCode =
@@ -464,6 +505,9 @@ function App() {
         }
       },
       onVariantError: (variantIndex, error) => {
+        active = false;
+        cancelAnimationFrame(rafId);
+        flushNow();
         console.error(`Error in variant ${variantIndex}:`, error);
         updateVariantStatus(commit.hash, variantIndex, "error", error);
         finishThinkingEvent(variantIndex, "error");
@@ -486,7 +530,7 @@ function App() {
           status: "running",
           startedAt: Date.now(),
         });
-        appendAgentEventContent(commit.hash, variantIndex, eventId, content);
+        eventBuffers[eventId] = (eventBuffers[eventId] || "") + content;
       },
       onAssistant: (content, variantIndex, eventId) => {
         if (!eventId) return;
@@ -497,7 +541,7 @@ function App() {
           status: "running",
           startedAt: Date.now(),
         });
-        appendAgentEventContent(commit.hash, variantIndex, eventId, content);
+        eventBuffers[eventId] = (eventBuffers[eventId] || "") + content;
       },
       onToolStart: (data, variantIndex, eventId) => {
         if (!eventId) return;
@@ -531,6 +575,9 @@ function App() {
         }
       },
       onCancel: (reason, errorMessage) => {
+        active = false;
+        cancelAnimationFrame(rafId);
+        flushNow();
         // The project may have been reset while this generation was still in
         // flight — a stale cancellation must not mutate app state.
         if (!useProjectStore.getState().commits[commit.hash]) return;
@@ -558,6 +605,9 @@ function App() {
         cancelCodeGenerationAndReset(commit);
       },
       onComplete: () => {
+        active = false;
+        cancelAnimationFrame(rafId);
+        flushNow();
         // Same guard as onCancel: a generation finishing after its project
         // was reset must not pull the app back into the editor.
         if (!useProjectStore.getState().commits[commit.hash]) return;

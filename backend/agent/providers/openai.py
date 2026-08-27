@@ -457,9 +457,6 @@ class OpenAIProviderSession(ProviderSession):
         if reasoning_effort:
             params["reasoning"] = {"effort": reasoning_effort, "summary": "auto"}
 
-        for _dbg_i, _dbg_item in enumerate(self._input_items):
-            print(f"[STREAM-DEBUG] input[{_dbg_i}] type={_dbg_item.get('type')!r} keys={list(_dbg_item.keys())} sample={str(_dbg_item.get('image_url'))[:100]!r}", flush=True)
-        print(f"[STREAM-DEBUG] stream_turn entered, model={model_name}, input_items={len(self._input_items)}", flush=True)
         self._prompt_report_logger.record_request(params)
         if self._recorder is not None:
             self._recorder.record_llm_request("openai", model_name, params)
@@ -467,13 +464,10 @@ class OpenAIProviderSession(ProviderSession):
         try:
             state = await self._run_once(params, on_event)
         except BadRequestError as e:
-            print(f"[STREAM-DEBUG] caught BadRequestError type={type(e).__module__}.{type(e).__name__}", flush=True)
             # Some vision models (e.g. DeepSeek) don't accept raw video payloads
             # that arrive in the image_url slot. If the model rejects the image,
             # extract JPEG frames from the video and retry once.
-            retry = self._extract_video_frames_for_error(e)
-            print(f"[STREAM-DEBUG] _extract_video_frames_for_error returned {retry}", flush=True)
-            if retry:
+            if self._extract_video_frames_for_error(e):
                 self._prompt_report_logger.record_request(params)
                 if self._recorder is not None:
                     self._recorder.record_llm_request("openai", model_name, params)
@@ -481,12 +475,6 @@ class OpenAIProviderSession(ProviderSession):
                 state = await self._run_once(params, on_event)
             else:
                 raise
-        except Exception as e:
-            print(
-                f"[STREAM-DEBUG] caught OTHER exception type={type(e).__module__}.{type(e).__name__} str={str(e)[:200]}",  # noqa: E501
-                flush=True,
-            )
-            raise
 
         if state.turn_usage is not None:
             self._prompt_report_logger.record_usage(state.turn_usage)
@@ -528,17 +516,14 @@ class OpenAIProviderSession(ProviderSession):
             """Replace input_image parts backed by a video data URL with JPEG frames."""
             nonlocal converted_any
             out: List[Dict[str, Any]] = []
-            for pidx, part in enumerate(parts):
+            for part in parts:
                 if not isinstance(part, dict):
                     out.append(part)
                     continue
-                ptype = part.get("type")
-                if ptype == "input_image":
+                if part.get("type") == "input_image":
                     url = part.get("image_url", "")
-                    print(f"[VIDEO-DEBUG] content[{pidx}] type=input_image url_prefix={str(url)[:60]!r}", flush=True)
                     if isinstance(url, str) and url.startswith("data:video/"):
                         frames = video_data_url_to_frame_data_urls(url)
-                        print(f"[VIDEO-DEBUG]   frames={len(frames)}", flush=True)
                         if frames:
                             converted_any = True
                             out.extend(
@@ -546,19 +531,17 @@ class OpenAIProviderSession(ProviderSession):
                                 for f in frames
                             )
                             continue
-                else:
-                    print(f"[VIDEO-DEBUG] content[{pidx}] type={ptype!r}", flush=True)
                 out.append(part)
             return out
 
         # Each input item is {"role": ..., "content": [...]}; the image/video
-        # parts live inside the content array.
+        # parts live inside the content array. Later tool rounds can append
+        # model objects (not dicts) into the conversation, so guard accordingly.
         new_items: List[Dict[str, Any]] = []
         for item in self._input_items:
             if isinstance(item, dict) and isinstance(item.get("content"), list):
                 item = {**item, "content": _convert_parts(item["content"])}
             new_items.append(item)
-        print(f"[VIDEO-DEBUG] converted_any={converted_any}", flush=True)
 
         self._input_items = new_items
         return converted_any

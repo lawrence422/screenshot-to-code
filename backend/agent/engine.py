@@ -136,6 +136,9 @@ class AgentEngine:
         data: Optional[Dict[str, Any]] = None,
         event_id: Optional[str] = None,
     ) -> None:
+        if not hasattr(self, "_msg_counts"):
+            self._msg_counts = {}
+        self._msg_counts[msg_type] = self._msg_counts.get(msg_type, 0) + 1
         await self.send_message(msg_type, value, self.variant_index, data, event_id)
 
     def _mark_preview_length(self, tool_event_id: Optional[str], length: int) -> None:
@@ -225,8 +228,29 @@ class AgentEngine:
             thinking_event_id = self._next_event_id("thinking")
             started_tool_ids: set[str] = set()
             streamed_lengths: Dict[str, int] = {}
+            # Coalesce the model's (often per-character) thinking deltas into
+            # larger chunks. Sending every fragment floods the socket and
+            # crashes the React frontend (WebSocket close 1006).
+            THINKING_FLUSH_CHARS = 220
+
+            async def _buffered_send(
+                msg_type: str,
+                event_id: str,
+                buf: list[str],
+                flush_chars: int,
+            ) -> list[str]:
+                if buf and len("".join(buf)) >= flush_chars:
+                    await self._send(msg_type, "".join(buf), event_id=event_id)
+                    buf.clear()
+                return buf
+
+            thinking_buf: list[str] = []
+            assistant_buf: list[str] = []
+            THINKING_FLUSH_CHARS = 220
+            ASSISTANT_FLUSH_CHARS = 220
 
             async def on_event(event: StreamEvent) -> None:
+                nonlocal thinking_buf, assistant_buf
                 if self.recorder is not None:
                     if event.type == "assistant_delta":
                         stream_event_id = assistant_event_id
@@ -238,19 +262,25 @@ class AgentEngine:
 
                 if event.type == "assistant_delta":
                     if event.text:
-                        await self._send(
-                            "assistant",
-                            event.text,
-                            event_id=assistant_event_id,
+                        assistant_buf.append(event.text)
+                        assistant_buf = await _buffered_send(
+                            "assistant", assistant_event_id, assistant_buf, ASSISTANT_FLUSH_CHARS
                         )
                     return
 
                 if event.type == "thinking_delta":
                     if event.text:
-                        await self._send(
-                            "thinking",
-                            event.text,
-                            event_id=thinking_event_id,
+                        thinking_buf.append(event.text)
+                        thinking_buf = await _buffered_send(
+                            "thinking", thinking_event_id, thinking_buf, THINKING_FLUSH_CHARS
+                        )
+                    return
+
+                if event.type == "thinking_delta":
+                    if event.text:
+                        thinking_buf.append(event.text)
+                        thinking_buf = await _buffered_send(
+                            "thinking", thinking_event_id, thinking_buf, THINKING_FLUSH_CHARS
                         )
                     return
 
@@ -262,6 +292,13 @@ class AgentEngine:
                     )
 
             turn = await session.stream_turn(on_event)
+            # Flush any leftover thinking/assistant fragments the stream ended on.
+            if thinking_buf:
+                await self._send("thinking", "".join(thinking_buf), event_id=thinking_event_id)
+                thinking_buf = []
+            if assistant_buf:
+                await self._send("assistant", "".join(assistant_buf), event_id=assistant_event_id)
+                assistant_buf = []
 
             if not turn.tool_calls:
                 return await self._finalize_response(turn.assistant_text)
@@ -373,6 +410,8 @@ class AgentEngine:
                 )
             raise
         finally:
+            if hasattr(self, "_msg_counts"):
+                print(f"[MSGCOUNTS] {self._msg_counts}", flush=True)
             await session.close()
 
     async def _finalize_response(self, assistant_text: str) -> str:

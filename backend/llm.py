@@ -165,7 +165,7 @@ OPENAI_MODEL_CONFIG: dict[Llm, dict[str, str]] = {
     Llm.DEEPSEEK_V4_FLASH_VISION: {
         "api_name": "deepseek-v4-flash-vision-exp",
         "base_url": "https://api.deepseek.com",
-        "reasoning_effort": "high"
+        "reasoning_effort": "high",
     },
 }
 
